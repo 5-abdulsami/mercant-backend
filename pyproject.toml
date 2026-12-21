@@ -1,0 +1,82 @@
+[project]
+name = "mercant-backend"
+version = "0.1.0"
+description = "Mercant — Run Your Retail. Modular-monolith API, workers and Lambdas."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "boto3>=1.45.0",
+    "cryptography>=51.0.1",
+    "email-validator>=2.4.0",
+    "fastapi>=0.168.1",
+    "openpyxl>=3.1.5",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyjwt>=2.15.1",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.10",
+    "tzdata>=2026.6",
+    "uvicorn[standard]>=0.57.0",
+]
+
+
+[dependency-groups]
+dev = [
+    "boto3-stubs[cognito-idp,events,s3,ses,sqs]>=1.44.23",
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "types-openpyxl>=3.1.5.20261204",
+]
+lambdas = [
+    "aws-lambda-powertools[tracer]>=3.42.0",
+    "pillow>=13.0.0",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "lambdas"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "C4", "PT", "TID"]
+ignore = [
+  "B008",   # FastAPI Depends() in defaults is idiomatic
+  "RUF012", # SQLAlchemy/Pydantic class attrs
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311"]
+"migrations/**" = ["S608"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+ignore_missing_imports = true
+exclude = ["migrations/versions/"]
+
+# Strict on domain and core code (steering: coding-standards.md)
+[[tool.mypy.overrides]]
+module = ["app.domains.*", "app.core.*", "app.events.*"]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "integration: requires PostgreSQL (MERCANT_TEST_DATABASE_URL)",
+]
+filterwarnings = [
+  "error::DeprecationWarning:app.*",
+  "ignore:Using `httpx` with `starlette.testclient`",
+]
