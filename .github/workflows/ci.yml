@@ -21,7 +21,7 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -47,7 +47,7 @@ jobs:
     env:
       PGPASSWORD: mercant_owner
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -61,7 +61,7 @@ jobs:
     needs: [quality, test]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build image
         run: docker build -t mercant-backend:${{ github.sha }} .
       - name: Trivy image scan (fail on HIGH/CRITICAL with fixes available)
@@ -83,7 +83,7 @@ jobs:
     env:
       ENV_NAME: dev
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - uses: aws-actions/configure-aws-credentials@v5
         with:
