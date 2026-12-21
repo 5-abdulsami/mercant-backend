@@ -1,0 +1,116 @@
+# Backend pipeline: Ruff -> mypy -> tests (real Postgres) -> Docker build -> Trivy -> (main only)
+# push to ECR via GitHub OIDC -> deploy ECS -> verify. Lambda zips are built and published too.
+# Deploy jobs are disabled until mercant-infra exists: set repo variable AWS_DEPLOY_ENABLED=true
+# and AWS_ROLE_ARN_DEV (OIDC role created by mercant-infra/bootstrap/github-oidc).
+# Resource names are read from SSM (/mercant/{env}/...): this repo never creates infrastructure.
+name: backend-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Ruff
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: mypy
+        run: uv run mypy app workers lambdas scripts
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: mercant_owner
+          POSTGRES_PASSWORD: mercant_owner
+          POSTGRES_DB: mercant
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mercant_owner" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: mercant_owner
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Create app role and test database
+        run: psql -h localhost -U mercant_owner -d mercant -f docker/postgres/01-init.sql
+      - name: Unit + integration tests (includes migration round trip)
+        run: uv run pytest
+
+  image:
+    needs: [quality, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: docker build -t mercant-backend:${{ github.sha }} .
+      - name: Trivy image scan (fail on HIGH/CRITICAL with fixes available)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: mercant-backend:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  deploy-dev:
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    needs: [image]
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write   # GitHub OIDC -> AWS; no static keys
+    env:
+      ENV_NAME: dev
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN_DEV }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Read deployment targets from SSM
+        id: ssm
+        run: |
+          get() { aws ssm get-parameter --name "/mercant/${ENV_NAME}/$1" --query Parameter.Value --output text; }
+          echo "ecr_repo=$(get ecr/backend_repository_url)" >> "$GITHUB_OUTPUT"
+          echo "cluster=$(get ecs/cluster_name)" >> "$GITHUB_OUTPUT"
+          echo "api_service=$(get ecs/api_service_name)" >> "$GITHUB_OUTPUT"
+          echo "worker_service=$(get ecs/worker_service_name)" >> "$GITHUB_OUTPUT"
+          echo "migrate_task=$(get ecs/migrate_task_definition)" >> "$GITHUB_OUTPUT"
+          echo "lambda_bucket=$(get lambda/artifacts_bucket)" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push image
+        run: |
+          IMAGE="${{ steps.ssm.outputs.ecr_repo }}:${{ github.sha }}"
+          docker build -t "$IMAGE" . && docker push "$IMAGE"
+      - name: Build and upload Lambda packages
+        run: |
+          ./scripts/build_lambdas.sh
+          aws s3 cp dist/lambdas/ "s3://${{ steps.ssm.outputs.lambda_bucket }}/${{ github.sha }}/" \
+            --recursive --exclude "*" --include "*.zip"
+      - name: Deploy (migrate, then roll API and worker)
+        run: |
+          echo "Run migration task ${{ steps.ssm.outputs.migrate_task }}, then update services to"
+          echo "${{ github.sha }} with 'aws ecs update-service' and wait with 'aws ecs wait services-stable'."
+          echo "Wire this up once mercant-infra publishes the task definitions (Phase 1/2)."

@@ -1,0 +1,83 @@
+# Mercant local development stack.
+#   docker compose up -d            -> postgres, moto (S3/SQS/EventBridge/SES), migrations, api, worker
+#   docker compose up -d postgres moto aws-init   -> only dependencies (run the API on the host)
+# Local AWS emulation uses Moto server (Apache-2.0): see docs/adr/009-local-aws-emulator.md.
+name: mercant
+
+x-app-env: &app-env
+  MERCANT_ENVIRONMENT: local
+  MERCANT_LOG_FORMAT: console
+  MERCANT_DB_HOST: postgres
+  MERCANT_DB_NAME: mercant
+  MERCANT_DB_USER: mercant_app
+  MERCANT_DB_PASSWORD: mercant_app
+  MERCANT_MIGRATIONS_DATABASE_URL: postgresql+psycopg://mercant_owner:mercant_owner@postgres:5432/mercant
+  MERCANT_AWS_ENDPOINT_URL: http://moto:5000
+  MERCANT_S3_PUBLIC_ENDPOINT_URL: http://localhost:5000
+  MERCANT_SQS_JOBS_QUEUE_URL: http://moto:5000/123456789012/mercant-local-jobs
+  MERCANT_EVENTS_BACKEND: log
+  MERCANT_CORS_ORIGINS: '["http://localhost:5173"]'
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: ap-south-1
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: mercant_owner
+      POSTGRES_PASSWORD: mercant_owner
+      POSTGRES_DB: mercant
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mercant_owner -d mercant"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  moto:
+    image: motoserver/moto:5.1.22
+    ports: ["5000:5000"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/moto-api/')\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  aws-init:
+    build: .
+    command: ["python", "-m", "scripts.local_aws_init"]
+    environment: *app-env
+    depends_on:
+      moto: { condition: service_healthy }
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    build: .
+    environment: *app-env
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      aws-init: { condition: service_completed_successfully }
+
+  worker:
+    build: .
+    command: ["python", "-m", "workers.import_export_worker.main"]
+    environment: *app-env
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      aws-init: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
