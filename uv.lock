@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 
 [[package]]
@@ -131,6 +131,7 @@ dependencies = [
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/80/c5/8f7d79fd4267cbad5a4cf31620a3bbad495bf0fd188955d3a9d3011a573f/boto3-1.45.0.tar.gz", hash = "sha256:c21b47cb2a260b9cdd2d873c34c1ce068b2b007a5295017d7f60b579ebeda844", size = 114031, upload-time = "2026-12-14T20:33:54.731Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/89/50/653a2948473562e1a8e6992262412c5760b3065c166fec339297c3618c15/boto3-1.45.0-py3-none-any.whl", hash = "sha256:20f5ccf84e3d75503cd15ecd8a2a4406aed0b2afcacf6fa254c02ca91f8358c1", size = 140977, upload-time = "2026-12-14T20:33:52.351Z" },
 ]
@@ -495,6 +496,7 @@ wheels = [
 name = "mercant-backend"
 version = "0.1.0"
 source = { virtual = "." }
+default-groups = ["dev", "lambdas"]
 dependencies = [
     { name = "alembic" },
     { name = "boto3" },
@@ -968,11 +970,11 @@ wheels = [
 
 [[package]]
 name = "types-openpyxl"
-version = "3.1.5.20261204"
+version = "3.1.5.20261216"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/1d/aa/8c343b5712a76f89ac4384d8407ddeb3d737a7f35de0dd580c517e218bd3/types_openpyxl-3.1.5.20261204.tar.gz", hash = "sha256:bbfeee95a1bf41b3a6264f6a3ad8a1746f5094452e9cf0be7edb120a902d104d", size = 102352, upload-time = "2026-12-04T02:38:21.621Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0c/97/67ff2559d695172c704a93bdfbf99c8dcdca19709498dc933b2edefbe7d3/types_openpyxl-3.1.5.20261216.tar.gz", hash = "sha256:b5d5e71e2d3ce99ed11067adb7d85076e812f2b4783ced8bb1ec2aeddb515330", size = 102394, upload-time = "2026-12-16T12:57:59.279Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/12/25f5ae886d9c372783bbe1234ac0f8326d17038d2093f6ebc2f84462f7da/types_openpyxl-3.1.5.20261204-py3-none-any.whl", hash = "sha256:abad76f2b02bcef41d978cf148d3d09c9c20311a7a9dc8aaf49c0b2da1b58a8d", size = 166037, upload-time = "2026-12-04T02:38:20.507Z" },
+    { url = "https://files.pythonhosted.org/packages/67/4a/ef9678732adfb3ec03d4ad78c4a140b3ea9d8cc593e52f21657e2174f620/types_openpyxl-3.1.5.20261216-py3-none-any.whl", hash = "sha256:c3a072511b4c4b195ea6e2991da6e799414811a3818ec28975e7c1ad87d380e4", size = 166123, upload-time = "2026-12-16T12:57:58.305Z" },
 ]
 
 [[package]]
